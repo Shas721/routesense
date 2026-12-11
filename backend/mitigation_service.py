@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+import json
 import logging
 import os
 import sys
@@ -5,7 +7,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 import urllib.error
 import urllib.request
-import json
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -44,6 +45,20 @@ def _notify_ryu(path: str, payload: Optional[Dict[str, Any]] = None) -> None:
     except (urllib.error.URLError, TimeoutError, OSError):
         # Ryu may not be running locally or uses SQLite polling fallback; safe to ignore.
         logger.debug("Ryu control notification to %s skipped (controller unreachable).", url)
+
+
+def _is_recent_timestamp(ts_str: Optional[str], max_age_sec: float = 15.0) -> bool:
+    """Return True if an ISO timestamp is within max_age_sec of current UTC time."""
+    if not ts_str:
+        return False
+    try:
+        parsed = datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - parsed).total_seconds()
+        return age <= max_age_sec
+    except ValueError:
+        return False
 
 
 class MitigationService:
@@ -110,7 +125,8 @@ class MitigationService:
     def get_topology_state(self) -> Dict[str, Any]:
         db_path = get_ryu_db_path()
         snapshot = ryu_db.get_topology_snapshot(db_path=db_path)
-        raw_events = [dict(r) for r in ryu_db.get_recent_events(limit=50, db_path=db_path)]
+        all_recent_events = [dict(r) for r in ryu_db.get_recent_events(limit=200, db_path=db_path)]
+        raw_events = all_recent_events[:50]
         active_blocks = ryu_db.get_active_blocked_flows(db_path=db_path)
         history = ryu_db.get_mitigation_history(limit=20, db_path=db_path)
         stats = ryu_db.get_mitigation_stats(db_path=db_path)
@@ -152,9 +168,9 @@ class MitigationService:
 
         ryu_connected = any(sw["status"] == "connected" for sw in switches)
 
-        # Latest event timestamp per host IP for recovery verification
+        # Latest event timestamp per host IP for recovery verification (scan 200 rows)
         latest_host_event_ts: Dict[str, str] = {}
-        for ev in raw_events:
+        for ev in all_recent_events:
             ts = ev.get("timestamp") or ""
             for col in ("src_ip", "dst_ip"):
                 ip = ev.get(col)
@@ -239,13 +255,18 @@ class MitigationService:
             )
 
             # Attack / Anomaly check from latest events involving this host as source
+            # Only highlight unblocked hosts while the threat/anomaly event is fresh (<= 15s)
             outbound_attacks = [
                 f for f in host_flows
-                if f.get("src_ip") == ip and f.get("detection") == "ATTACK"
+                if f.get("src_ip") == ip
+                and f.get("detection") == "ATTACK"
+                and _is_recent_timestamp(f.get("timestamp"), max_age_sec=15.0)
             ]
             outbound_anomalies = [
                 f for f in host_flows
-                if f.get("src_ip") == ip and f.get("detection") == "ANOMALY"
+                if f.get("src_ip") == ip
+                and f.get("detection") == "ANOMALY"
+                and _is_recent_timestamp(f.get("timestamp"), max_age_sec=15.0)
             ]
 
             # Recovery verification check
