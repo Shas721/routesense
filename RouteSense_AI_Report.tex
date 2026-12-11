@@ -1,0 +1,284 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{array}
+\usepackage{float}
+\usepackage{setspace}
+
+\geometry{margin=1in}
+\onehalfspacing
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single
+}
+
+\begin{document}
+
+% ============================================================
+% 1. Title Page and Certificate
+% ============================================================
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+{\Large \textbf{<COLLEGE NAME>}}\\[0.3cm]
+{\large Department of Artificial Intelligence and Machine Learning}\\[2cm]
+
+{\huge \textbf{RouteSense AI: Real-Time ML-Based Intrusion Detection and Automatic Attack Mitigation in SDN}}\\[1.2cm]
+
+{\large A Mini Project Report submitted in partial fulfillment of the requirements for the degree of}\\[0.3cm]
+{\large \textbf{Bachelor of Engineering in Artificial Intelligence \& Machine Learning}}\\[1.5cm]
+
+\textbf{Submitted by:}\\
+<Student Name 1> \quad (<USN 1>)\\
+<Student Name 2> \quad (<USN 2>)\\[1.5cm]
+
+\textbf{Under the Guidance of:}\\
+<Guide Name>\\
+<Designation>, Dept. of AI \& ML\\[2cm]
+
+{\large Academic Year: <2026--2027>}
+\end{titlepage}
+
+\chapter*{Certificate}
+\addcontentsline{toc}{chapter}{Certificate}
+This is to certify that the mini project entitled \textbf{``RouteSense AI: Real-Time ML-Based Intrusion Detection and Automatic Attack Mitigation in SDN''} is a bonafide work carried out by \textbf{<Student Name(s)>} in partial fulfillment for the award of Bachelor of Engineering in Artificial Intelligence and Machine Learning at <College Name> during the academic year <2026--2027>.
+
+\vspace{2.5cm}
+\noindent
+\begin{minipage}{0.45\textwidth}
+\centering
+\rule{5cm}{0.4pt}\\
+Signature of Guide\\
+<Guide Name>
+\end{minipage}
+\hfill
+\begin{minipage}{0.45\textwidth}
+\centering
+\rule{5cm}{0.4pt}\\
+Signature of HOD\\
+<HOD Name>
+\end{minipage}
+\newpage
+
+% ============================================================
+% 2. Declaration by Students
+% ============================================================
+\chapter*{Declaration}
+\addcontentsline{toc}{chapter}{Declaration by Students}
+We hereby declare that the mini project work entitled \textbf{``RouteSense AI: Real-Time ML-Based Intrusion Detection and Automatic Attack Mitigation in SDN''} submitted to <College Name> is an original record of work carried out by us under the guidance of <Guide Name>. This work has not been submitted to any other university or institution for the award of any degree or diploma.
+\newpage
+
+% ============================================================
+% 3. Acknowledgement
+% ============================================================
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+We express our sincere gratitude to <Guide Name>, <HOD Name>, and the faculty of the Department of Artificial Intelligence and Machine Learning at <College Name> for their valuable guidance, technical feedback, and continuous encouragement throughout this project.
+\newpage
+
+% ============================================================
+% 4. Abstract
+% ============================================================
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+Traditional intrusion detection systems often rely on static signatures or manual firewall updates, limiting their ability to respond rapidly to dynamic network attacks. \textbf{RouteSense AI} integrates Software-Defined Networking (SDN) with a dual-stage Machine Learning pipeline for real-time intrusion detection and automated flow-level mitigation. Using a \textbf{Ryu SDN controller} (OpenFlow 1.3) and \textbf{Open vSwitch (OVS)} in \textbf{Mininet}, the system collects live 5-tuple flow statistics every 2 seconds and computes six standardized features (\texttt{total\_packets}, \texttt{total\_bytes}, \texttt{duration\_s}, \texttt{packets\_per\_sec}, \texttt{bytes\_per\_sec}, \texttt{avg\_packet\_size}).
+
+Stage 1 employs a \textbf{Random Forest} classifier trained on \textbf{CICIDS2017} across 15 traffic classes (95.90\% validation accuracy, 0.6711 macro F1), while Stage 2 employs an \textbf{Isolation Forest} anomaly detector calibrated at a 1\% target false-alarm rate (threshold = 0.68676). A stateful \textbf{Mitigation Engine} enforces a confidence threshold ($\ge 0.70$) and 3 consecutive confirmation windows before mitigating, preventing false-positive blocking of legitimate traffic. It supports both \textbf{Dry-Run Mode} (logging \texttt{PROPOSE\_BLOCK}) and \textbf{Active Mode} (installing priority-100 OpenFlow 1.3 5-tuple \texttt{DROP} rules with 60-second automatic expiration and manual unblock). A \textbf{FastAPI} backend and \textbf{React + TypeScript} Security Operations dashboard provide live telemetry, mitigation controls, and an animated real-time network topology displaying normal traffic, attack alerts, \texttt{FLOW BLOCKED} / \texttt{HOST ISOLATED} states, and post-expiry recovery verification.
+\newpage
+
+% ============================================================
+% 5. Table of Contents
+% ============================================================
+\tableofcontents
+\listoftables
+\newpage
+
+% ============================================================
+% 6. Introduction, Background, Problem Statement and Objectives
+% ============================================================
+\chapter{Introduction, Background, Problem Statement and Objectives}
+
+\section{Introduction and Background}
+Software-Defined Networking (SDN) separates the control plane (Ryu controller) from the data plane (Open vSwitch), enabling centralized visibility and programmatic packet forwarding via OpenFlow 1.3. Pairing SDN with Machine Learning enables automated detection of malicious flows and immediate, fine-grained remediation directly in switch flow tables.
+
+\section{Problem Statement}
+\begin{enumerate}
+  \item Signature-only firewalls cannot adapt to evolving attack patterns, while ML models with single-window false alarms can disrupt legitimate users if connected blindly to blocking actions.
+  \item Blocking an entire host MAC address isolates all legitimate services on that device instead of targeting only the malicious network flow.
+  \item Network operators require a safe Dry-Run mode, transparent ML confidence telemetry, and real-time topology visualization to verify detection, mitigation, and post-block recovery.
+\end{enumerate}
+
+\section{Objectives}
+\begin{itemize}
+  \item Implement an OpenFlow 1.3 Ryu controller with complete 5-tuple flow tracking (\texttt{src\_ip}, \texttt{dst\_ip}, \texttt{src\_port}, \texttt{dst\_port}, \texttt{ip\_proto}).
+  \item Integrate a dual-stage ML detection pipeline (Random Forest + Isolation Forest) using a unified feature schema (\texttt{ml/feature\_schema.py}).
+  \item Build a stateful Mitigation Engine with confidence thresholds, consecutive-window confirmation, duplicate prevention, Dry-Run mode, 60-second automatic expiry, and manual unblocking.
+  \item Develop FastAPI REST endpoints backed by SQLite and a React + TypeScript SOC dashboard with an animated real-time network topology.
+  \item Validate the end-to-end system using Mininet, Open vSwitch, and automated \texttt{pytest} suites.
+\end{itemize}
+
+% ============================================================
+% 7. Literature Review
+% ============================================================
+\chapter{Literature Review}
+\begin{itemize}
+  \item \textbf{McKeown et al. (2008)} introduced OpenFlow, enabling centralized programmable control over switch forwarding tables without modifying switch hardware.
+  \item \textbf{Lantz, Heller, and McKeown (2010)} introduced Mininet, allowing realistic multi-host and Open vSwitch SDN topologies to be emulated on a single Linux host.
+  \item \textbf{Sharafaldin, Lashkari, and Ghorbani (2018)} published the CICIDS2017 dataset covering benign traffic and 14 modern intrusion categories for flow-based IDS benchmarking.
+  \item \textbf{Breiman (2001)} introduced Random Forests, providing robust ensemble classification via bootstrap aggregation and feature subsampling.
+  \item \textbf{Liu, Ting, and Zhou (2008)} proposed Isolation Forest, isolating anomalous outliers efficiently using random recursive partitioning.
+\end{itemize}
+
+% ============================================================
+% 8. Proposed Methodology / System Design
+% ============================================================
+\chapter{Proposed Methodology / System Design}
+
+\section{System Architecture}
+\begin{lstlisting}
+[Mininet Hosts h1..hn] <---> [Open vSwitch s1 (OF 1.3)] <---> [Ryu Controller]
+                                                                    |
+                      +---------------------------------------------+---------------------------------------------+
+                      |                                             |                                             |
+               [FlowCollector]                              [MitigationEngine]                           [OpenFlowMitigator]
+             (5-Tuple Delta Stats)                      (Conf >= 0.70, 3 Windows)                     (Priority 100 DROP Rule)
+                      |                                             |                                             |
+                      v                                             v                                             v
+              [FeatureExtractor]                         [SQLite: routesense.db] <------------------> [FastAPI Backend]
+                      |                                                                                           |
+                      v                                                                                           v
+          [MLDetector: RF + IF]                                                                        [React SOC Dashboard]
+\end{lstlisting}
+
+\section{Dual-Stage Machine Learning Pipeline}
+\begin{itemize}
+  \item \textbf{Feature Contract (\texttt{ml/feature\_schema.py}):} Extracts 6 features in fixed order: \texttt{total\_packets}, \texttt{total\_bytes}, \texttt{duration\_s}, \texttt{packets\_per\_sec}, \texttt{bytes\_per\_sec}, and \texttt{avg\_packet\_size}.
+  \item \textbf{Stage 1 --- Random Forest (\texttt{random\_forest\_v1.joblib}):} Trained on 1,981,513 CICIDS2017 flows across 15 classes (\texttt{BENIGN} and 14 attack types). Outputs predicted class and \texttt{predict\_proba} confidence.
+  \item \textbf{Stage 2 --- Isolation Forest (\texttt{isolation\_forest\_v1.joblib}):} Trained on 1,591,167 \texttt{BENIGN} flows (200 estimators, \texttt{max\_samples=256}, calibrated threshold = 0.68676 at 1\% target false-alarm rate).
+\end{itemize}
+
+\section{Mitigation Decision Logic}
+\begin{itemize}
+  \item \texttt{BENIGN} and \texttt{ANOMALY}-only events reset the attack streak and are never blocked.
+  \item Confirmed attacks require \texttt{rf\_prediction != "BENIGN"}, \texttt{rf\_confidence >= 0.70}, and 3 consecutive qualifying polling windows on the same canonical 5-tuple.
+  \item In \textbf{Dry-Run Mode} (default), decisions are logged as \texttt{PROPOSE\_BLOCK} without installing OpenFlow rules.
+  \item In \textbf{Active Mode}, \texttt{OpenFlowMitigator} installs a \texttt{priority=100} OpenFlow 1.3 \texttt{DROP} rule (\texttt{hard\_timeout=60s}) matching only the offending 5-tuple.
+\end{itemize}
+
+% ============================================================
+% 9. Implementation
+% ============================================================
+\chapter{Implementation}
+
+\section{Ryu Controller (\texttt{ryu\_controller/})}
+\begin{itemize}
+  \item \texttt{routesense\_controller.py}: Installs 5-tuple IPv4 forwarding rules (\texttt{priority=10}), \texttt{eth\_type}-scoped ARP/L2 rules (\texttt{priority=1}), polls OVS flow stats every 2 seconds, tracks switches/hosts, and runs ML + mitigation.
+  \item \texttt{flow\_collector.py}: Extracts 5-tuple fields, computes per-window deltas, and aggregates bidirectional counters.
+  \item \texttt{mitigation\_engine.py} \& \texttt{openflow\_mitigator.py}: Implements consecutive-window confirmation, duplicate prevention, \texttt{OFPFC\_ADD} drop rules, and \texttt{OFPFC\_DELETE\_STRICT} manual unblocking.
+  \item \texttt{database.py}: SQLite WAL storage for \texttt{detection\_events}, \texttt{mitigation\_config}, \texttt{mitigation\_actions}, \texttt{blocked\_flows}, \texttt{topology\_switches}, and \texttt{topology\_hosts}.
+\end{itemize}
+
+\section{FastAPI Backend (\texttt{backend/}) and React Dashboard (\texttt{frontend/})}
+\begin{itemize}
+  \item \texttt{backend/main.py} \& \texttt{mitigation\_service.py}: Expose \texttt{/api/health}, \texttt{/api/predict}, \texttt{/api/events}, \texttt{/api/mitigation/\{config,history,blocked,unblock/\{id\},stats\}}, and \texttt{/api/topology}.
+  \item \texttt{frontend/src/pages/NetworkTopology.tsx}: Animated SVG topology displaying real-time packet flow, attack alerts, \texttt{FLOW BLOCKED} / \texttt{HOST ISOLATED} states, and \texttt{VERIFYING RECOVERY} post-expiry checks.
+  \item \texttt{frontend/src/pages/Mitigation.tsx}: Displays mitigation KPIs, Dry-Run/Active toggle with warning confirmation, active blocked flows with manual unblock, and audit history.
+\end{itemize}
+
+% ============================================================
+% 11. Results, Analysis and Discussion
+% ============================================================
+\setcounter{chapter}{10}
+\chapter{Results, Analysis and Discussion}
+
+\section{Stage 1 Classifier Comparison (CICIDS2017)}
+\begin{table}[H]
+\centering
+\caption{Stage 1 Classifier Validation and Test Comparison}
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Val F1 & Val Acc & Val FPR & Test F1 & Test Acc \\
+\midrule
+Logistic Regression & 0.2830 & 0.5904 & 0.8779 & 0.2480 & 0.5099 \\
+Decision Tree       & 0.6645 & 0.9518 & 0.1172 & 0.5905 & 0.8773 \\
+\textbf{Random Forest} & \textbf{0.6711} & \textbf{0.9590} & \textbf{0.1042} & \textbf{0.6051} & \textbf{0.8816} \\
+KNN                 & 0.6120 & 0.8619 & 0.2066 & 0.4918 & 0.7670 \\
+SVM                 & 0.4337 & 0.6318 & 0.7744 & 0.4080 & 0.5618 \\
+XGBoost             & 0.6777 & 0.9527 & 0.1294 & 0.5874 & 0.8946 \\
+LightGBM            & 0.6657 & 0.9454 & 0.1216 & 0.5905 & 0.8902 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Automated Test Results}
+\begin{itemize}
+  \item \textbf{Python Unit, API \& ML Suite (\texttt{pytest}):} 35/35 tests passed covering 5-tuple flow collection, mitigation engine logic, OpenFlow rule construction, FastAPI endpoints, and feature invariants.
+  \item \textbf{Frontend Lint \& Production Build:} \texttt{oxlint} reported 0 errors; \texttt{tsc -b \&\& vite build} succeeded cleanly.
+\end{itemize}
+
+\section{Live Mininet and Open vSwitch Results}
+\begin{itemize}
+  \item \textbf{Normal Traffic (\texttt{pingall} on \texttt{single,4}):} 0\% packet loss; all 4 hosts (\texttt{h1}--\texttt{h4}) rendered as \texttt{CONNECTED} (green) with animated packet flow.
+  \item \textbf{Controlled Attack (\texttt{DoS GoldenEye}, \texttt{h1} $\rightarrow$ \texttt{h2} UDP port 80):} Random Forest classified \texttt{DoS GoldenEye} at 95\%--97\% confidence. After 3 consecutive windows, Ryu installed a \texttt{priority=100}, \texttt{hard\_timeout=60}, \texttt{actions=drop} OpenFlow rule on \texttt{s1}.
+  \item \textbf{Isolation \& Recovery:} The dashboard displayed \texttt{h1} as \texttt{FLOW BLOCKED (1)} while \texttt{h2}, \texttt{h3}, and \texttt{h4} remained \texttt{CONNECTED}. After unblocking/expiry, \texttt{h1} entered \texttt{VERIFYING RECOVERY} and returned to \texttt{CONNECTED} once normal \texttt{ping} traffic resumed.
+\end{itemize}
+
+% ============================================================
+% 12. Conclusion and Future Scope
+% ============================================================
+\chapter{Conclusion and Future Scope}
+
+\section{Conclusion}
+RouteSense AI demonstrates end-to-end real-time SDN intrusion detection and safe automated 5-tuple flow mitigation in Mininet and Open vSwitch, combining dual-stage ML inference with a responsive SOC dashboard and animated network topology.
+
+\section{Future Scope}
+\begin{enumerate}
+  \item Capture labelled Mininet traffic (\texttt{SYN}, \texttt{UDP}, \texttt{ICMP} floods, \texttt{PortScan}) and retrain on a hybrid CICIDS2017 + Mininet dataset.
+  \item Align \texttt{FlowCollector} duration strictly with the 2-second delta window and apply probability calibration to Random Forest.
+  \item Add automatic \texttt{HOST ISOLATED} escalation for multi-port attacks, OpenFlow meter rate limiting, and multi-switch LLDP topology discovery.
+\end{enumerate}
+
+% ============================================================
+% 13. References / Bibliography
+% ============================================================
+\begin{thebibliography}{9}
+\bibitem{mckeown2008}
+N. McKeown et al., ``OpenFlow: Enabling Innovation in Campus Networks,'' \emph{ACM SIGCOMM Computer Communication Review}, vol. 38, no. 2, pp. 69--74, 2008.
+
+\bibitem{lantz2010}
+B. Lantz, B. Heller, and N. McKeown, ``A Network in a Laptop: Rapid Prototyping for Software-Defined Networks,'' \emph{Proc. ACM HotNets}, 2010.
+
+\bibitem{sharafaldin2018}
+I. Sharafaldin, A. H. Lashkari, and A. A. Ghorbani, ``Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization,'' \emph{ICISSP}, pp. 108--116, 2018.
+
+\bibitem{breiman2001}
+L. Breiman, ``Random Forests,'' \emph{Machine Learning}, vol. 45, no. 1, pp. 5--32, 2001.
+
+\bibitem{liu2008}
+F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation Forest,'' \emph{Proc. IEEE ICDM}, pp. 413--422, 2008.
+\end{thebibliography}
+
+% ============================================================
+% 14. Appendices, 15. Plagiarism Report, 16. Draft / Published Paper
+% ============================================================
+\appendix
+\chapter{Appendices}
+Appendix A: Startup and Mininet testing commands (documented in \texttt{COMMANDS.md}).\\
+Appendix B: REST API endpoints (\texttt{/api/health}, \texttt{/api/events}, \texttt{/api/topology}, \texttt{/api/mitigation/*}).
+
+\chapter*{Plagiarism Report}
+\addcontentsline{toc}{chapter}{Plagiarism Report}
+\textit{Attach institutional plagiarism check report here.}
+
+\chapter*{Draft / Published Paper}
+\addcontentsline{toc}{chapter}{Draft / Published Paper}
+\textit{Attach 2-column IEEE draft or published paper here.}
+
+\end{document}

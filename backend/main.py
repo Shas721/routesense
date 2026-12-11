@@ -305,3 +305,19 @@ def get_topology():
         return mitigation_service.get_topology_state()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to read topology telemetry: {e}")
+
+
+@app.post("/api/topology/recover")
+def recover_topology():
+    try:
+        return mitigation_service.recover_topology()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to recover topology: {e}")
+
+
+@app.post("/api/topology/reset")
+def reset_topology():
+    try:
+        return mitigation_service.reset_all_state()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to reset topology state: {e}")

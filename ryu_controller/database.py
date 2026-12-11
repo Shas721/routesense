@@ -1018,3 +1018,52 @@ def get_topology_snapshot(db_path=None) -> dict:
         "hosts": list(hosts_by_ip.values()),
         "recently_released": recently_released,
     }
+
+
+def recover_topology(db_path=None) -> dict:
+    """Clear stale attack events and blocked_flows so discovered hosts return to normal CONNECTED state."""
+    initialize_database(db_path)
+    connection = get_connection(db_path)
+    cursor = connection.cursor()
+
+    cursor.execute("DELETE FROM detection_events")
+    cleared_events = cursor.rowcount
+    cursor.execute("DELETE FROM blocked_flows")
+    cleared_blocks = cursor.rowcount
+
+    connection.commit()
+    connection.close()
+    return {
+        "status": "recovered",
+        "cleared_events": cleared_events,
+        "cleared_blocks": cleared_blocks,
+    }
+
+
+def reset_all_state(db_path=None) -> dict:
+    """Reset all events, blocks, mitigation history, and discovered topology (preserves mitigation_config)."""
+    initialize_database(db_path)
+    connection = get_connection(db_path)
+    cursor = connection.cursor()
+
+    cursor.execute("DELETE FROM detection_events")
+    cleared_events = cursor.rowcount
+    cursor.execute("DELETE FROM blocked_flows")
+    cleared_blocks = cursor.rowcount
+    cursor.execute("DELETE FROM mitigation_actions")
+    cleared_actions = cursor.rowcount
+    cursor.execute("DELETE FROM topology_hosts")
+    cleared_hosts = cursor.rowcount
+    cursor.execute("DELETE FROM topology_switches")
+    cleared_switches = cursor.rowcount
+
+    connection.commit()
+    connection.close()
+    return {
+        "status": "reset",
+        "cleared_events": cleared_events,
+        "cleared_blocks": cleared_blocks,
+        "cleared_actions": cleared_actions,
+        "cleared_hosts": cleared_hosts,
+        "cleared_switches": cleared_switches,
+    }

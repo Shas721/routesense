@@ -88,6 +88,25 @@ class MitigationService:
     def get_stats(self) -> Dict[str, Any]:
         return ryu_db.get_mitigation_stats(db_path=get_ryu_db_path())
 
+    def _unblock_all_active_rules(self, db_path: Path) -> None:
+        for b in ryu_db.get_active_blocked_flows(db_path=db_path):
+            if b.get("status") == "Blocked":
+                ryu_db.request_flow_unblock(flow_id=b["id"], db_path=db_path)
+                _notify_ryu(
+                    "/routesense/mitigation/unblock",
+                    {"flow_id": b["id"], "flow_key": b["flow_key"]},
+                )
+
+    def recover_topology(self) -> Dict[str, Any]:
+        db_path = get_ryu_db_path()
+        self._unblock_all_active_rules(db_path)
+        return ryu_db.recover_topology(db_path=db_path)
+
+    def reset_all_state(self) -> Dict[str, Any]:
+        db_path = get_ryu_db_path()
+        self._unblock_all_active_rules(db_path)
+        return ryu_db.reset_all_state(db_path=db_path)
+
     def get_topology_state(self) -> Dict[str, Any]:
         db_path = get_ryu_db_path()
         snapshot = ryu_db.get_topology_snapshot(db_path=db_path)

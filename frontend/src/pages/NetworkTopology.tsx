@@ -4,14 +4,16 @@ import {
   AlertTriangle,
   CheckCircle2,
   Monitor,
+  RotateCcw,
   Shield,
   ShieldAlert,
   ShieldOff,
+  Trash2,
   Unlock,
   WifiOff,
   X,
 } from 'lucide-react';
-import { fetchTopology, unblockFlow } from '../api/client';
+import { fetchTopology, recoverTopology, resetTopology, unblockFlow } from '../api/client';
 import type {
   EventResponse,
   TopologyHost,
@@ -48,6 +50,8 @@ const NetworkTopology: React.FC<Props> = ({ isBackendUp }) => {
   const [error, setError] = useState<string | null>(null);
   const [selectedHostIp, setSelectedHostIp] = useState<string | null>(null);
   const [unblockingId, setUnblockingId] = useState<number | null>(null);
+  const [isRecovering, setIsRecovering] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,6 +88,38 @@ const NetworkTopology: React.FC<Props> = ({ isBackendUp }) => {
       setError(err?.message || 'Failed to unblock flow');
     } finally {
       setUnblockingId(null);
+    }
+  };
+
+  const handleRecoverNormal = async () => {
+    setIsRecovering(true);
+    try {
+      await recoverTopology();
+      const data = await fetchTopology();
+      setTopology(data);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to recover topology');
+    } finally {
+      setIsRecovering(false);
+    }
+  };
+
+  const handleResetAll = async () => {
+    if (!window.confirm('Reset all events, mitigation logs, blocks, and discovered hosts to start from scratch?')) {
+      return;
+    }
+    setIsResetting(true);
+    try {
+      await resetTopology();
+      setSelectedHostIp(null);
+      const data = await fetchTopology();
+      setTopology(data);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to reset topology state');
+    } finally {
+      setIsResetting(false);
     }
   };
 
@@ -342,7 +378,7 @@ const NetworkTopology: React.FC<Props> = ({ isBackendUp }) => {
               </span>
             </div>
 
-            {/* Legend */}
+            {/* Legend & Quick Controls */}
             <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono text-text-muted">
               <span className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-[#38BDF8]" /> Normal
@@ -353,6 +389,27 @@ const NetworkTopology: React.FC<Props> = ({ isBackendUp }) => {
               <span className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-[#EF4444]" /> Attack / Blocked
               </span>
+
+              <div className="flex items-center gap-1.5 pl-2 border-l border-surface-border">
+                <button
+                  onClick={handleRecoverNormal}
+                  disabled={isRecovering || isResetting}
+                  title="Unblock active flows and return discovered hosts to green CONNECTED state"
+                  className="h-6 px-2.5 rounded bg-status-normal-subtle border border-status-normal-border text-status-normal hover:bg-status-normal/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw size={11} />
+                  <span>{isRecovering ? 'Recovering...' : 'Recover Normal'}</span>
+                </button>
+                <button
+                  onClick={handleResetAll}
+                  disabled={isRecovering || isResetting}
+                  title="Clear all events, blocks, history, and hosts to start fresh from scratch"
+                  className="h-6 px-2.5 rounded bg-status-threat-subtle border border-status-threat-border text-status-threat hover:bg-status-threat/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 size={11} />
+                  <span>{isResetting ? 'Resetting...' : 'Reset All'}</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -465,7 +522,7 @@ const NetworkTopology: React.FC<Props> = ({ isBackendUp }) => {
 
                 // Determine packet dot count and animation speed from actual PPS
                 const shouldAnimate =
-                  !isIsolated && !isVerifying && (pps > 0 || (topology?.ryu_connected && !isFlowBlocked));
+                  !isIsolated && !isVerifying && !isFlowBlocked && (pps > 0 || topology?.ryu_connected);
                 const speedSec = pps > 500 ? 0.65 : pps > 50 ? 1.1 : pps > 0 ? 1.8 : 3.2;
                 const dotCount = isAttack ? 4 : pps > 20 ? 3 : pps > 0 ? 2 : 1;
 

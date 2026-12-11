@@ -293,3 +293,19 @@ export const fetchTopology = async (): Promise<TopologyResponse> => {
   if (!res.ok) throw new Error('Failed to fetch live topology state');
   return res.json();
 };
+
+export const recoverTopology = async (): Promise<{ status: string }> => {
+  const res = await fetch(`${API_BASE_URL}/api/topology/recover`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error('Failed to recover topology to normal state');
+  return res.json();
+};
+
+export const resetTopology = async (): Promise<{ status: string }> => {
+  const res = await fetch(`${API_BASE_URL}/api/topology/reset`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error('Failed to reset all topology & event state');
+  return res.json();
+};
