@@ -16,8 +16,10 @@ from config import (
     FLOW_IDLE_TIMEOUT,
     FLOW_L2_PRIORITY,
     FLOW_STATS_INTERVAL,
+    REPEAT_OFFENDER_THRESHOLD,
 )
 from database import (
+    count_host_confirmed_blocks,
     expire_blocked_flows,
     get_active_blocked_flows,
     get_mitigation_config,
@@ -465,6 +467,73 @@ class RouteSenseController(simple_switch_13.SimpleSwitch13):
             return
 
         if decision.action == "BLOCK":
+            prior_blocks = count_host_confirmed_blocks(decision.src_ip)
+            escalate_to_isolation = prior_blocks >= max(1, REPEAT_OFFENDER_THRESHOLD - 1)
+
+            if escalate_to_isolation:
+                ok, dpid_str, cookie, err = self.openflow_mitigator.isolate_host_on_datapaths(
+                    self.datapaths, decision.src_ip
+                )
+                if ok:
+                    self.mitigation_engine.register_active_mitigation(decision, status="Blocked", now=now)
+                    iso_reason = (
+                        f"Repeat offender ({prior_blocks + 1} confirmed attacks): "
+                        f"permanently isolated host {decision.src_ip}"
+                    )
+                    insert_mitigation_action(
+                        flow_key=f"HOST:{decision.src_ip}",
+                        canonical_key=f"HOST:{decision.src_ip}",
+                        src_ip=decision.src_ip,
+                        dst_ip="0.0.0.0",
+                        src_port=0,
+                        dst_port=0,
+                        protocol=0,
+                        protocol_name="ALL",
+                        source_mac=decision.source_mac,
+                        destination_mac="",
+                        attack_type=decision.attack_type,
+                        detection_type=decision.event_category,
+                        rf_confidence=decision.rf_confidence,
+                        anomaly_score=decision.anomaly_score,
+                        if_supported=decision.if_supported,
+                        consecutive_hits=decision.consecutive_hits,
+                        mode="active",
+                        result="Blocked",
+                        action="HOST_ISOLATE",
+                        reason=iso_reason,
+                        block_duration_sec=0,
+                        expires_at=None,
+                        dpid=dpid_str,
+                        now=now,
+                    )
+                    upsert_blocked_flow(
+                        flow_key=f"HOST:{decision.src_ip}",
+                        canonical_key=f"HOST:{decision.src_ip}",
+                        src_ip=decision.src_ip,
+                        dst_ip="0.0.0.0",
+                        src_port=0,
+                        dst_port=0,
+                        protocol=0,
+                        protocol_name="ALL",
+                        source_mac=decision.source_mac,
+                        destination_mac="",
+                        attack_type=decision.attack_type,
+                        rf_confidence=decision.rf_confidence,
+                        anomaly_score=decision.anomaly_score,
+                        mode="active",
+                        status="Blocked",
+                        block_duration_sec=0,
+                        dpid=dpid_str,
+                        cookie=cookie,
+                        now=now,
+                    )
+                    self.logger.warning(
+                        "RouteSense Mitigation [HOST ISOLATED PERMANENTLY] | %s | DPID=%s",
+                        iso_reason,
+                        dpid_str,
+                    )
+                    return
+
             ok, dpid_str, cookie, err = self.openflow_mitigator.block_flow_on_datapaths(
                 self.datapaths, decision
             )

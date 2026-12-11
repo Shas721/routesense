@@ -545,7 +545,11 @@ def upsert_blocked_flow(
     initialize_database(db_path)
     current = _utc_now_naive(now)
     created_at = _format_ts(current)
-    expires_at = _format_ts(current + timedelta(seconds=int(block_duration_sec)))
+    expires_at = (
+        None
+        if int(block_duration_sec) <= 0
+        else _format_ts(current + timedelta(seconds=int(block_duration_sec)))
+    )
 
     connection = get_connection(db_path)
     cursor = connection.cursor()
@@ -1018,6 +1022,26 @@ def get_topology_snapshot(db_path=None) -> dict:
         "hosts": list(hosts_by_ip.values()),
         "recently_released": recently_released,
     }
+
+
+def count_host_confirmed_blocks(src_ip: str, db_path=None) -> int:
+    """Return number of confirmed active blocks recorded for src_ip."""
+    initialize_database(db_path)
+    connection = get_connection(db_path)
+    cursor = connection.cursor()
+    cursor.execute(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM mitigation_actions
+        WHERE src_ip = ?
+          AND action IN ('BLOCK', 'HOST_ISOLATE')
+          AND result = 'Blocked'
+        """,
+        (str(src_ip),),
+    )
+    row = cursor.fetchone()
+    connection.close()
+    return int(row["cnt"]) if row else 0
 
 
 def recover_topology(db_path=None) -> dict:

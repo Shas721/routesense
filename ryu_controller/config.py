@@ -72,6 +72,9 @@ REQUIRE_ANOMALY_SUPPORT = False
 # Default temporary OpenFlow block duration in seconds
 BLOCK_DURATION_SECONDS = 60
 
+# Escalate to permanent host-wide isolation on the Nth confirmed attack (more than 2 = 3rd attack)
+REPEAT_OFFENDER_THRESHOLD = 3
+
 # Optional Ryu WSGI control server host/port (used when FastAPI notifies Ryu directly)
 RYU_CONTROL_HOST = "127.0.0.1"
 RYU_CONTROL_PORT = 8080

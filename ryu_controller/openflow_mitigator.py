@@ -26,8 +26,9 @@ def build_five_tuple_match_kwargs(
     kwargs = {
         "eth_type": 0x0800,
         "ipv4_src": str(src_ip),
-        "ipv4_dst": str(dst_ip),
     }
+    if dst_ip and str(dst_ip) != "0.0.0.0":
+        kwargs["ipv4_dst"] = str(dst_ip)
     if proto > 0:
         kwargs["ip_proto"] = proto
 
@@ -196,6 +197,41 @@ class OpenFlowMitigator:
             return True, ",".join(succeeded_dpids), cookie, ("; ".join(errors) if errors else None)
 
         return False, "", cookie, "; ".join(errors) if errors else "Unknown OpenFlow failure"
+
+    def isolate_host_on_datapaths(
+        self,
+        datapaths: dict,
+        src_ip: str,
+    ) -> tuple[bool, str, int, str | None]:
+        """Install a permanent (hard_timeout=0) host-wide DROP rule for all IPv4 traffic from src_ip."""
+        if not datapaths:
+            return False, "", 0, "No OpenFlow switches connected"
+
+        host_key = f"HOST:{src_ip}"
+        cookie = compute_rule_cookie(host_key)
+        succeeded_dpids = []
+        errors = []
+
+        for dpid, datapath in list(datapaths.items()):
+            ok, err = self.install_drop_rule(
+                datapath=datapath,
+                src_ip=src_ip,
+                dst_ip="0.0.0.0",
+                src_port=0,
+                dst_port=0,
+                protocol=0,
+                duration_sec=0,
+                cookie=cookie,
+            )
+            if ok:
+                succeeded_dpids.append(str(dpid))
+            else:
+                errors.append(f"DPID {dpid}: {err}")
+
+        if succeeded_dpids:
+            return True, ",".join(succeeded_dpids), cookie, ("; ".join(errors) if errors else None)
+
+        return False, "", cookie, "; ".join(errors) if errors else "Unknown OpenFlow host-isolation failure"
 
     def unblock_flow_on_datapaths(
         self,
