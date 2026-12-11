@@ -70,7 +70,7 @@ CONSECUTIVE_ATTACK_WINDOWS = 3
 REQUIRE_ANOMALY_SUPPORT = False
 
 # Default temporary OpenFlow block duration in seconds
-BLOCK_DURATION_SECONDS = 60
+BLOCK_DURATION_SECONDS = 30
 
 # Escalate to permanent host-wide isolation on the Nth confirmed attack (more than 2 = 3rd attack)
 REPEAT_OFFENDER_THRESHOLD = 3
